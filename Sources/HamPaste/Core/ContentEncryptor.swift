@@ -1,14 +1,11 @@
 import CryptoKit
 import Foundation
-import Security
 
-/// Encrypts clipboard content at rest with AES-GCM. The key lives in the
-/// Keychain, never on disk next to the database — otherwise the encryption
-/// would be decorative.
+/// Encrypts clipboard content at rest with AES-GCM.
 struct ContentEncryptor {
     private let key: SymmetricKey
 
-    init(keyStore: some KeyStore = KeychainKeyStore()) throws {
+    init(keyStore: some KeyStore = FileKeyStore()) throws {
         self.key = try keyStore.loadOrCreateKey()
     }
 
@@ -34,58 +31,39 @@ protocol KeyStore {
     func loadOrCreateKey() throws -> SymmetricKey
 }
 
-/// Stores HamPaste's symmetric encryption key in the login Keychain,
-/// generating one on first use.
-struct KeychainKeyStore: KeyStore {
-    private let service = "com.hampaste.app.contentKey"
-    private let account = "clipboardHistory"
+/// Stores HamPaste's symmetric encryption key in a permissions-locked file
+/// under Application Support (owner read/write only, 0600) instead of the
+/// Keychain.
+///
+/// The Keychain was the original design, but its "trust this app" ACL is
+/// keyed to the app's exact code signature. Ad-hoc signing (`codesign -s -`,
+/// what the app gets without a paid Developer ID) hashes the *binary
+/// contents*, so every rebuild during development looked like a "new" app to
+/// Keychain and re-prompted for the login password on every single launch —
+/// unworkable while iterating. A real Developer ID certificate fixes this
+/// permanently (the ACL trusts the certificate/team, not exact bytes), so
+/// switch back to `KeychainKeyStore` once the app is signed for real
+/// distribution — file-based storage is a fine local threat model in the
+/// meantime (normal Unix permissions, readable only by this user account).
+struct FileKeyStore: KeyStore {
+    private let fileURL: URL
+
+    init() {
+        let dir = (try? FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        ).appendingPathComponent("HamPaste", isDirectory: true)) ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        fileURL = dir.appendingPathComponent("contentKey", isDirectory: false)
+    }
 
     func loadOrCreateKey() throws -> SymmetricKey {
-        if let existing = try readKey() {
-            return existing
+        if let data = try? Data(contentsOf: fileURL), data.count == 32 {
+            return SymmetricKey(data: data)
         }
         let newKey = SymmetricKey(size: .bits256)
-        try store(newKey)
+        let keyData = newKey.withUnsafeBytes { Data($0) }
+        try keyData.write(to: fileURL, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
         return newKey
     }
-
-    private func readKey() throws -> SymmetricKey? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        switch status {
-        case errSecSuccess:
-            guard let data = item as? Data else { return nil }
-            return SymmetricKey(data: data)
-        case errSecItemNotFound:
-            return nil
-        default:
-            throw KeychainError.unhandled(status)
-        }
-    }
-
-    private func store(_ key: SymmetricKey) throws {
-        let keyData = key.withUnsafeBytes { Data($0) }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecValueData as String: keyData,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]
-        let status = SecItemAdd(query as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            throw KeychainError.unhandled(status)
-        }
-    }
-}
-
-enum KeychainError: Error {
-    case unhandled(OSStatus)
 }

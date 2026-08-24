@@ -28,7 +28,8 @@ Core/PrivacyFilter                     — drops items flagged concealed/transie
                                           (org.nspasteboard.*), and blacklisted apps
 Core/ClipboardStore                    — GRDB-backed history CRUD, pin, retention limit
 Core/ContentEncryptor                  — AES-GCM encrypts item content at rest;
-                                          key lives in Keychain, not on disk
+                                          key lives in a 0600 file under Application
+                                          Support, not the Keychain (see below)
 Core/PasteEngine                       — sets pasteboard + simulates ⌘V via CGEvent,
                                           restores focus to the previously active app
 Core/HotKeyManager                     — wraps KeyboardShortcuts for ⌘⇧V and ⌘1-9
@@ -47,20 +48,38 @@ Core/LoginItemManager                  — SMAppService wrapper for "launch at l
 
 - **Encryption**: the design conversation proposed SQLCipher for whole-database
   encryption. Implemented instead as **per-field AES-GCM on the `content` blob**
-  via `ContentEncryptor`, keyed from Keychain. Reason: SQLCipher has no
-  official SPM package, and per-field encryption protects the actually
-  sensitive data (clipboard content) while keeping metadata (timestamps, type,
-  pin state) queryable without a decrypt-the-whole-DB step. Revisit if a real
-  SQLCipher SPM package becomes available and whole-DB encryption is required.
+  via `ContentEncryptor`, keyed from `FileKeyStore` (not Keychain). Reason:
+  SQLCipher has no official SPM package, and per-field encryption protects the
+  actually sensitive data (clipboard content) while keeping metadata
+  (timestamps, type, pin state) queryable without a decrypt-the-whole-DB step.
+  Revisit if a real SQLCipher SPM package becomes available and whole-DB
+  encryption is required.
+- **Key storage: file, not Keychain.** Originally the AES key lived in the
+  Keychain (`KeychainKeyStore`, still gone from git history if you need it
+  back). Keychain's "trust this app" ACL is keyed to the app's exact code
+  signature — ad-hoc signing (`codesign -s -`, what you get without a paid
+  Developer ID) hashes the binary's *contents*, so every rebuild during dev
+  looked like a new app and re-prompted for the login password on every
+  single launch. Switched to `FileKeyStore`: a 256-bit key in a 0600 file
+  under `~/Library/Application Support/HamPaste/contentKey`, readable only by
+  this user account — a fine local threat model for a clipboard manager.
+  Revisit once the app has a real Developer ID signature, at which point the
+  Keychain ACL will actually stay stable across rebuilds and re-adding
+  `KeychainKeyStore` (still conforms to the same `KeyStore` protocol) is a
+  one-line swap in `ContentEncryptor.init`.
 - **Dedup**: re-copying content that's already in history bumps the existing
   row to the top instead of creating a duplicate (matched by `contentHash`,
   SHA-256 of the raw content).
 - **Retention**: pinned items never count against the configurable history
   limit (default 50, range 20–200 in Settings).
-- **Menu bar / panel icon**: placeholder SF Symbol (`doc.on.clipboard` in the
-  menu bar, `hare.fill` in onboarding/empty-state/About) until the hamster
-  mascot assets are supplied — see "Mascot assets needed" below for exactly
-  what to hand over and where each piece plugs in.
+- **Mascot art**: `Core/Mascot.swift` loads PNGs bundled under
+  `Sources/HamPaste/Mascot/` (SPM resource, declared in `Package.swift`).
+  `.menuBarIcon` is a separately-cropped, tightly-bboxed asset — the
+  full-illustration poses have too much transparent padding to read at 18pt,
+  and `Mascot.nsImage` explicitly sets `NSImage.size` for it since
+  `MenuBarExtra` doesn't reliably honor a SwiftUI `.frame()` on a custom
+  label image (the underlying `NSImage.size` is what actually controls the
+  rendered status-item size).
 - **No App Sandbox**: distribution is outside the Mac App Store specifically
   so the app can request Accessibility permission and use CGEvent for
   auto-paste. Don't add sandbox entitlements without re-checking this still
@@ -78,38 +97,14 @@ Core/LoginItemManager                  — SMAppService wrapper for "launch at l
   instead of blocking — granting permission is optional at onboarding time,
   reachable again anytime via the Settings → Shortcuts hint text.
 
-## Mascot assets needed
-
-Once you generate the hamster, hand over these (transparent-background PNGs
-unless noted) and they'll be wired into the spots already stubbed with
-placeholders:
-
-1. **Menu bar icon** — a small monochrome/template-style glyph (renders in
-   both light/dark menu bars). ~22×22pt @1x/2x/3x, or one crisp vector-ish
-   source I can downsample. Goes in `HamPasteApp.swift`'s `MenuBarExtra`
-   (replacing `systemImage: "doc.on.clipboard"`).
-2. **Full-color mascot pose** — one friendly "idle" hamster illustration, used
-   in three places: onboarding welcome page, the empty-state in the history
-   panel, and the About tab. A single square-ish image (e.g. 512×512) works
-   for all three if I can crop/scale it; if you want a distinct pose per spot
-   (e.g. waving hello vs. sleeping/empty tray for empty-state) even better,
-   but one pose is enough to start.
-3. **App icon set** — the full macOS icon (I'll need it at 1024×1024, I can
-   generate the smaller `.iconset` sizes and `.icns` from that one file via
-   `iconutil`). Goes in `Scripts/build-app.sh`'s bundling step
-   (`Contents/Resources/AppIcon.icns`, already TODO-commented there).
-
-Format: PNG with transparency, sRGB. Drop the files anywhere in the repo (or
-just attach them in chat) and point out which is which — I'll place them and
-wire up the references.
-
 ## Not yet built
 
 Image/file blob storage on disk (currently images/files round-trip through
 memory only — not yet written to a dedicated blob directory as the original
-design sketched), the hamster mascot itself, actual Developer ID signing/
-notarization (the script in `Scripts/build-app.sh` does it, but needs your
-Apple Developer certificate + credentials to run for real).
+design sketched), actual Developer ID signing/notarization (the script in
+`Scripts/build-app.sh` does it, but needs your Apple Developer certificate +
+credentials to run for real — until then it ad-hoc signs, see the Keychain
+note above for why that matters).
 
 ## Packaging
 

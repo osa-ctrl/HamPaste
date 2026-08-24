@@ -11,7 +11,7 @@ final class OnboardingWindowController: NSWindowController {
         self.onFinish = onFinish
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 420),
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 440),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -19,6 +19,11 @@ final class OnboardingWindowController: NSWindowController {
         window.center()
         window.title = "Welcome to HamPaste"
         window.isReleasedWhenClosed = false
+        // Let the custom gradient background extend under the title bar
+        // instead of showing a plain system-gray strip above it.
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = true
 
         super.init(window: window)
 

@@ -21,7 +21,7 @@ struct HistoryPanelView: View {
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
         .overlay(
             RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(Color.white.opacity(0.15))
+                .strokeBorder(HamPastePalette.leather.opacity(0.25))
         )
         .onAppear {
             searchFocused = true
@@ -33,7 +33,7 @@ struct HistoryPanelView: View {
 
     private var searchField: some View {
         HStack {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").foregroundStyle(HamPastePalette.leather)
             TextField("Search clipboard history…", text: $searchText)
                 .textFieldStyle(.plain)
                 .focused($searchFocused)
@@ -65,7 +65,7 @@ struct HistoryPanelView: View {
                 .scaledToFit()
                 .frame(width: 64, height: 64)
             Text("Скопируй что-нибудь, чтобы начать")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(HamPastePalette.leather)
         }
         .frame(maxWidth: .infinity, minHeight: 100)
     }
@@ -83,17 +83,17 @@ private struct ClipboardItemCard: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Image(systemName: item.type.symbolName)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(HamPastePalette.gold)
                 Spacer()
                 if item.isPinned {
                     Image(systemName: "pin.fill")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(HamPastePalette.blush)
                 }
                 if let slotNumber {
                     Text("⌘\(slotNumber)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(.caption2.bold())
+                        .foregroundStyle(HamPastePalette.leather)
                 }
             }
             Text(item.previewText)

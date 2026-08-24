@@ -41,6 +41,18 @@ final class ClipboardStore {
                 t.column("sizeBytes", .integer).notNull()
             }
         }
+        migrator.registerMigration("v2_addBoards") { db in
+            try db.create(table: Board.databaseTableName) { t in
+                t.column("id", .blob).primaryKey()
+                t.column("name", .text).notNull()
+                t.column("colorTag", .text).notNull()
+                t.column("sortOrder", .integer).notNull()
+                t.column("createdAt", .datetime).notNull()
+            }
+            try db.alter(table: ClipboardItem.databaseTableName) { t in
+                t.add(column: "boardID", .blob).indexed()
+            }
+        }
         return migrator
     }
 
@@ -72,12 +84,18 @@ final class ClipboardStore {
         }
     }
 
-    func fetchAll(searchText: String? = nil) throws -> [ClipboardItem] {
+    /// - Parameter boardID: `nil` (the default "Clipboard" tab) returns every
+    ///   item, unfiltered — same as before boards existed. Passing a real
+    ///   board's id restricts to items filed into that board.
+    func fetchAll(searchText: String? = nil, boardID: UUID? = nil) throws -> [ClipboardItem] {
         try dbQueue.read { db in
             var request = ClipboardItem
                 .order(Column("isPinned").desc, Column("lastUsedAt").desc)
             if let searchText, !searchText.isEmpty {
                 request = request.filter(Column("previewText").like("%\(searchText)%"))
+            }
+            if let boardID {
+                request = request.filter(Column("boardID") == boardID)
             }
             return try request.fetchAll(db).map { row in
                 var decoded = row
@@ -102,15 +120,57 @@ final class ClipboardStore {
         }
     }
 
-    /// Deletes the oldest unpinned items once the unpinned count exceeds
-    /// `historyLimit`. Pinned items never count against the limit.
+    func fetchBoards() throws -> [Board] {
+        try dbQueue.read { db in
+            try Board.order(Column("sortOrder").asc).fetchAll(db)
+        }
+    }
+
+    @discardableResult
+    func createBoard(name: String, colorTag: String) throws -> Board {
+        try dbQueue.write { db in
+            let count = try Board.fetchCount(db)
+            let board = Board(name: name, colorTag: colorTag, sortOrder: count)
+            try board.insert(db)
+            return board
+        }
+    }
+
+    /// Un-files any items that were in this board (they fall back to the
+    /// default "Clipboard" view, they're not deleted) before removing it.
+    func deleteBoard(id: UUID) throws {
+        try dbQueue.write { db in
+            let boarded = try ClipboardItem.filter(Column("boardID") == id).fetchAll(db)
+            for var item in boarded {
+                item.boardID = nil
+                try item.update(db)
+            }
+            try Board.deleteOne(db, key: id)
+        }
+    }
+
+    /// Files an item into `boardID`, or clears it back to the default
+    /// "Clipboard" view when `boardID` is `nil`.
+    func setBoard(itemID: UUID, boardID: UUID?) throws {
+        try dbQueue.write { db in
+            if var item = try ClipboardItem.fetchOne(db, key: itemID) {
+                item.boardID = boardID
+                try item.update(db)
+            }
+        }
+    }
+
+    /// Deletes the oldest unpinned, unboarded items once that count exceeds
+    /// `historyLimit`. Pinned items and items filed into a board never count
+    /// against the limit.
     private func enforceRetentionLimit(_ db: Database) throws {
-        let unpinnedCount = try ClipboardItem.filter(Column("isPinned") == false).fetchCount(db)
+        let purgeable = Column("isPinned") == false && Column("boardID") == nil
+        let unpinnedCount = try ClipboardItem.filter(purgeable).fetchCount(db)
         guard unpinnedCount > historyLimit else { return }
 
         let overflow = unpinnedCount - historyLimit
         let staleIDs = try ClipboardItem
-            .filter(Column("isPinned") == false)
+            .filter(purgeable)
             .order(Column("lastUsedAt").asc)
             .limit(overflow)
             .fetchAll(db)

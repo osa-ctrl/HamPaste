@@ -22,11 +22,22 @@ extension KeyboardShortcuts.Name {
 /// also supplies the shortcut-recorder UI used in Settings.
 final class HotKeyManager {
     func start(onTogglePanel: @escaping () -> Void, onPasteSlot: @escaping (Int) -> Void) {
-        KeyboardShortcuts.onKeyUp(for: .togglePanel, action: onTogglePanel)
+        KeyboardShortcuts.onKeyUp(for: .togglePanel) {
+            HamPasteLog.hotkeys.info("togglePanel hotkey fired")
+            onTogglePanel()
+        }
+        HamPasteLog.hotkeys.info(
+            "registered togglePanel: \(KeyboardShortcuts.getShortcut(for: .togglePanel).map(String.init(describing:)) ?? "none", privacy: .public)"
+        )
+
         for (index, name) in KeyboardShortcuts.Name.pasteSlots.enumerated() {
             KeyboardShortcuts.onKeyUp(for: name) {
+                HamPasteLog.hotkeys.info("pasteSlot hotkey fired: slot=\(index + 1, privacy: .public)")
                 onPasteSlot(index)
             }
+            HamPasteLog.hotkeys.info(
+                "registered \(name.rawValue, privacy: .public): \(KeyboardShortcuts.getShortcut(for: name).map(String.init(describing:)) ?? "none", privacy: .public)"
+            )
         }
     }
 }

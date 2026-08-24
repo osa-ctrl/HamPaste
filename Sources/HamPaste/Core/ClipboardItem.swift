@@ -21,6 +21,9 @@ struct ClipboardItem: Identifiable, Codable, Equatable, FetchableRecord, Persist
     var isPinned: Bool
     var contentHash: String
     var sizeBytes: Int
+    /// The board this item is filed into, if any. Treated the same as
+    /// `isPinned` for retention purposes — a boarded item never ages out.
+    var boardID: UUID?
 
     static let databaseTableName = "clipItem"
 
@@ -32,7 +35,8 @@ struct ClipboardItem: Identifiable, Codable, Equatable, FetchableRecord, Persist
         sourceAppBundleID: String?,
         createdAt: Date = Date(),
         lastUsedAt: Date = Date(),
-        isPinned: Bool = false
+        isPinned: Bool = false,
+        boardID: UUID? = nil
     ) {
         self.id = id
         self.type = type
@@ -44,6 +48,7 @@ struct ClipboardItem: Identifiable, Codable, Equatable, FetchableRecord, Persist
         self.isPinned = isPinned
         self.contentHash = ContentHasher.hash(content)
         self.sizeBytes = content.count
+        self.boardID = boardID
     }
 }
 

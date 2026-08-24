@@ -12,6 +12,16 @@ enum Mascot: Equatable {
     /// the full-illustration poses have enough margin around the character
     /// that shrinking them to an 18pt menu bar icon leaves nothing legible.
     case menuBarIcon
+    /// Holding a gear — Settings → General section badge.
+    case gear
+    /// Holding a padlock — Settings → Privacy section badge, Onboarding
+    /// Accessibility page.
+    case lock
+    /// Holding a keycap — Settings → Shortcuts section badge, Onboarding
+    /// hotkey page.
+    case keycap
+    /// Thumbs up with the clipboard — Settings → About section badge.
+    case badge
 
     private var fileName: String {
         switch self {
@@ -20,6 +30,10 @@ enum Mascot: Equatable {
         case .thumbsUp: "hamster-thumbsup"
         case .running: "hamster-running"
         case .menuBarIcon: "hamster-menubar"
+        case .gear: "hamster-gear"
+        case .lock: "hamster-lock"
+        case .keycap: "hamster-keycap"
+        case .badge: "hamster-badge"
         }
     }
 

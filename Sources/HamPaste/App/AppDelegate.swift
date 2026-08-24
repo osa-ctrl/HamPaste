@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
 
         let settings = AppSettings.shared
+        NSApp.appearance = settings.appearance.nsAppearance
 
         do {
             let store = try ClipboardStore.openDefault(historyLimit: settings.historyLimit)
@@ -28,7 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onCapture: { [weak store] item in
                     _ = try? store?.record(item)
                     if AppSettings.shared.playSoundOnCopy {
-                        NSSound(named: "Tink")?.play()
+                        // Not "Tink" — that's a common macOS alert-sound choice, so on
+                        // systems where the user has it set as their system alert it's
+                        // indistinguishable from an error beep (reported: copies looked
+                        // "broken" because every one played what sounded like a failure).
+                        NSSound(named: "Pop")?.play()
                     }
                 }
             )
@@ -58,8 +63,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func pasteSlot(_ index: Int) {
-        guard AppSettings.shared.numberHotkeysEnabled else { return }
-        guard let store, let items = try? store.fetchAll(), items.indices.contains(index) else { return }
+        guard AppSettings.shared.numberHotkeysEnabled else {
+            HamPasteLog.hotkeys.info("pasteSlot \(index + 1, privacy: .public) ignored — number hotkeys disabled in Settings")
+            return
+        }
+        guard let store else {
+            HamPasteLog.hotkeys.error("pasteSlot \(index + 1, privacy: .public) failed — store is nil")
+            return
+        }
+        let items: [ClipboardItem]
+        do {
+            items = try store.fetchAll()
+        } catch {
+            HamPasteLog.hotkeys.error(
+                "pasteSlot \(index + 1, privacy: .public) failed — fetchAll threw: \(error.localizedDescription, privacy: .public)"
+            )
+            return
+        }
+        guard items.indices.contains(index) else {
+            HamPasteLog.hotkeys.info(
+                "pasteSlot \(index + 1, privacy: .public) ignored — only \(items.count, privacy: .public) items in history"
+            )
+            return
+        }
         panelController?.pasteFromHotkey(items[index])
     }
 }

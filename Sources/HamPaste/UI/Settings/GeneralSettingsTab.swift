@@ -7,6 +7,15 @@ struct GeneralSettingsTab: View {
     var body: some View {
         Form {
             Section {
+                Picker("Appearance", selection: $settings.appearance) {
+                    ForEach(AppAppearance.allCases) { option in
+                        Text(option.label).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section {
                 Toggle("Launch HamPaste at login", isOn: $settings.launchAtLogin)
                 Toggle("Play a sound when something is copied", isOn: $settings.playSoundOnCopy)
             }

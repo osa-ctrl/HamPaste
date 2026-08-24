@@ -36,8 +36,7 @@ struct OnboardingView: View {
                 HStack {
                     if page > 0 {
                         Button("Back") { page -= 1 }
-                            .buttonStyle(.bordered)
-                            .tint(HamPastePalette.leather)
+                            .buttonStyle(.pillSecondary)
                     }
                     Spacer()
                     Button(page == totalPages - 1 ? "Get Started" : "Continue") {
@@ -48,9 +47,7 @@ struct OnboardingView: View {
                         }
                     }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .tint(HamPastePalette.leather)
-                    .controlSize(.large)
+                    .buttonStyle(.pillPrimary)
                 }
             }
             .padding(28)
@@ -61,11 +58,11 @@ struct OnboardingView: View {
     }
 
     private var pageDots: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: HamPasteMetrics.Spacing.sm) {
             ForEach(0 ..< totalPages, id: \.self) { index in
-                Circle()
-                    .fill(index == page ? HamPastePalette.leather : HamPastePalette.gold.opacity(0.4))
-                    .frame(width: index == page ? 8 : 6, height: index == page ? 8 : 6)
+                Capsule()
+                    .fill(index == page ? HamPastePalette.leather : HamPastePalette.gold.opacity(0.35))
+                    .frame(width: index == page ? 20 : 6, height: 6)
                     .animation(.easeInOut(duration: 0.2), value: page)
             }
         }
@@ -74,36 +71,24 @@ struct OnboardingView: View {
     @ViewBuilder
     private var content: some View {
         switch page {
-        case 0: welcomePage
+        case 0: WelcomePage()
         case 1: accessibilityPage
         case 2: hotkeyPage
-        default: donePage
-        }
-    }
-
-    private var welcomePage: some View {
-        VStack(spacing: 12) {
-            Mascot.celebrating.image
-                .resizable()
-                .scaledToFit()
-                .frame(width: 140, height: 140)
-            Text("Welcome to HamPaste")
-                .font(.title.bold())
-                .foregroundStyle(HamPastePalette.espresso)
-            Text("Your clipboard history, one hotkey away.")
-                .foregroundStyle(HamPastePalette.leather)
-                .multilineTextAlignment(.center)
+        default: DonePage()
         }
     }
 
     private var accessibilityPage: some View {
         VStack(spacing: 12) {
-            iconBadge("hand.raised.fill")
+            Mascot.lock.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 120, height: 120)
             Text("Enable Accessibility")
                 .font(.title2.bold())
                 .foregroundStyle(HamPastePalette.espresso)
             Text("HamPaste needs Accessibility permission to paste directly into whatever app you were using. It's only used to simulate ⌘V after you pick something from your history.")
-                .foregroundStyle(HamPastePalette.leather)
+                .foregroundStyle(HamPastePalette.leatherText)
                 .multilineTextAlignment(.center)
 
             if accessibilityGranted {
@@ -111,51 +96,26 @@ struct OnboardingView: View {
                     .foregroundStyle(.green)
             } else {
                 Button("Open System Settings…") { requestAccessibilityPermission() }
-                    .buttonStyle(.bordered)
-                    .tint(HamPastePalette.leather)
+                    .buttonStyle(.pillSecondary)
             }
         }
     }
 
     private var hotkeyPage: some View {
         VStack(spacing: 12) {
-            iconBadge("keyboard.fill")
+            Mascot.keycap.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 120, height: 120)
             Text("Your Shortcut")
                 .font(.title2.bold())
                 .foregroundStyle(HamPastePalette.espresso)
             Text("Press ⌘⇧V anywhere to bring up your clipboard history. You can change this later in Settings → Shortcuts.")
-                .foregroundStyle(HamPastePalette.leather)
+                .foregroundStyle(HamPastePalette.leatherText)
                 .multilineTextAlignment(.center)
             Text("⌘⇧V")
                 .font(.system(size: 28, weight: .bold, design: .monospaced))
                 .foregroundStyle(HamPastePalette.espresso)
-        }
-    }
-
-    private var donePage: some View {
-        VStack(spacing: 12) {
-            Mascot.thumbsUp.image
-                .resizable()
-                .scaledToFit()
-                .frame(width: 140, height: 140)
-            Text("You're all set")
-                .font(.title.bold())
-                .foregroundStyle(HamPastePalette.espresso)
-            Text("Copy something to start building your history.")
-                .foregroundStyle(HamPastePalette.leather)
-        }
-    }
-
-    /// Soft circular badge behind an SF Symbol, so pages without mascot
-    /// artwork still feel warm instead of a bare system-gray glyph.
-    private func iconBadge(_ systemName: String) -> some View {
-        ZStack {
-            Circle()
-                .fill(HamPastePalette.sand)
-                .frame(width: 88, height: 88)
-            Image(systemName: systemName)
-                .font(.system(size: 34))
-                .foregroundStyle(HamPastePalette.leather)
         }
     }
 
@@ -175,6 +135,65 @@ struct OnboardingView: View {
             guard AXIsProcessTrusted() else { return }
             accessibilityGranted = true
             pollTimer?.invalidate()
+        }
+    }
+}
+
+/// Onboarding's two emotional bookends (first impression, send-off) get a
+/// one-time spring pop-in for the mascot — the accessibility/hotkey pages in
+/// between stay static since they're utilitarian, not celebratory. Each is
+/// its own view (rather than a computed property on `OnboardingView`) so its
+/// `@State` resets — and the animation replays — every time the user pages
+/// back to it, not just on first launch.
+private struct WelcomePage: View {
+    @State private var mascotAppeared = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Mascot.celebrating.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 140, height: 140)
+                .scaleEffect(mascotAppeared ? 1 : 0.7)
+                .opacity(mascotAppeared ? 1 : 0)
+            Text("Welcome to HamPaste")
+                .font(.title.bold())
+                .tracking(HamPasteMetrics.displayTracking)
+                .foregroundStyle(HamPastePalette.espresso)
+            Text("Your clipboard history, one hotkey away.")
+                .foregroundStyle(HamPastePalette.leatherText)
+                .multilineTextAlignment(.center)
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) {
+                mascotAppeared = true
+            }
+        }
+    }
+}
+
+private struct DonePage: View {
+    @State private var mascotAppeared = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Mascot.thumbsUp.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 140, height: 140)
+                .scaleEffect(mascotAppeared ? 1 : 0.7)
+                .opacity(mascotAppeared ? 1 : 0)
+            Text("You're all set")
+                .font(.title.bold())
+                .tracking(HamPasteMetrics.displayTracking)
+                .foregroundStyle(HamPastePalette.espresso)
+            Text("Copy something to start building your history.")
+                .foregroundStyle(HamPastePalette.leatherText)
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) {
+                mascotAppeared = true
+            }
         }
     }
 }

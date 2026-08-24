@@ -40,6 +40,30 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .about: HamPastePalette.espresso
         }
     }
+
+    /// Icon glyph color for `SettingsIconBadge`, measured per tint rather
+    /// than hardcoded to white — a plain white glyph fails 3:1 against
+    /// `gold`/`blush` in both appearances, and against `espresso` in dark
+    /// mode (where `espresso` itself flips to a light tone).
+    var glyphColor: Color {
+        switch self {
+        case .general, .privacy: HamPastePalette.badgeInk
+        case .shortcuts: .white
+        case .about: HamPastePalette.cream
+        }
+    }
+
+    /// Mascot art for the section header badge — the sidebar's 22pt row
+    /// icon stays a flat SF Symbol instead (these illustrations are too
+    /// detailed to read at that size).
+    var mascot: Mascot {
+        switch self {
+        case .general: .gear
+        case .shortcuts: .keycap
+        case .privacy: .lock
+        case .about: .badge
+        }
+    }
 }
 
 struct SettingsView: View {
@@ -55,7 +79,8 @@ struct SettingsView: View {
                     Label {
                         Text(section.title)
                     } icon: {
-                        SettingsIconBadge(section: section, size: 22, symbolSize: 11, cornerRadius: 6)
+                        SettingsIconBadge(section: section, size: 22, symbolSize: 11, cornerRadius: HamPasteMetrics.Radius.small)
+                            .accessibilityHidden(true)
                     }
                     .tag(section)
                     .padding(.vertical, 2)
@@ -91,8 +116,12 @@ private struct SettingsHeader: View {
     let section: SettingsSection
 
     var body: some View {
-        HStack(spacing: 14) {
-            SettingsIconBadge(section: section, size: 40, symbolSize: 18, cornerRadius: 10)
+        HStack(spacing: HamPasteMetrics.Spacing.md + 2) {
+            section.mascot.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(section.title)
                     .font(.title3.bold())
@@ -102,7 +131,7 @@ private struct SettingsHeader: View {
             }
             Spacer()
         }
-        .padding(20)
+        .padding(HamPasteMetrics.Spacing.xl)
     }
 }
 
@@ -119,7 +148,7 @@ private struct SettingsIconBadge: View {
                 .frame(width: size, height: size)
             Image(systemName: section.symbolName)
                 .font(.system(size: symbolSize, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(section.glyphColor)
         }
     }
 }

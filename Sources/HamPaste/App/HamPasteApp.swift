@@ -1,15 +1,19 @@
 import SwiftUI
 
 @main
-struct FastPasteApp: App {
+struct HamPasteApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
         // Placeholder SF Symbol until the hamster mascot menu bar icon is supplied.
-        MenuBarExtra("FastPaste", systemImage: "doc.on.clipboard") {
+        MenuBarExtra("HamPaste", systemImage: "doc.on.clipboard") {
             MenuBarMenu(appDelegate: appDelegate)
         }
         .menuBarExtraStyle(.menu)
+
+        Settings {
+            SettingsView(settings: AppSettings.shared, store: appDelegate.store)
+        }
     }
 }
 
@@ -19,8 +23,8 @@ private struct MenuBarMenu: View {
     var body: some View {
         Button("Show History") { appDelegate.panelController?.toggle() }
         Divider()
-        Button("Settings…") { appDelegate.showSettings() }
+        SettingsLink { Text("Settings…") }
         Divider()
-        Button("Quit FastPaste") { NSApp.terminate(nil) }
+        Button("Quit HamPaste") { NSApp.terminate(nil) }
     }
 }

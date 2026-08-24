@@ -1,10 +1,10 @@
 import AppKit
 import XCTest
-@testable import FastPaste
+@testable import HamPaste
 
 final class PrivacyFilterTests: XCTestCase {
     private func makeTestPasteboard() -> NSPasteboard {
-        NSPasteboard(name: NSPasteboard.Name("fastpaste.tests.\(UUID().uuidString)"))
+        NSPasteboard(name: NSPasteboard.Name("hampaste.tests.\(UUID().uuidString)"))
     }
 
     func test_blacklistedApp_isNotRecorded() {

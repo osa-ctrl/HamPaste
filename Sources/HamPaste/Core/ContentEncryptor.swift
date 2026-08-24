@@ -34,10 +34,10 @@ protocol KeyStore {
     func loadOrCreateKey() throws -> SymmetricKey
 }
 
-/// Stores FastPaste's symmetric encryption key in the login Keychain,
+/// Stores HamPaste's symmetric encryption key in the login Keychain,
 /// generating one on first use.
 struct KeychainKeyStore: KeyStore {
-    private let service = "com.fastpaste.app.contentKey"
+    private let service = "com.hampaste.app.contentKey"
     private let account = "clipboardHistory"
 
     func loadOrCreateKey() throws -> SymmetricKey {

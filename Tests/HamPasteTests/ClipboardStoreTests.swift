@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 import XCTest
-@testable import FastPaste
+@testable import HamPaste
 
 final class ClipboardStoreTests: XCTestCase {
     private func makeStore(historyLimit: Int = 50) throws -> ClipboardStore {

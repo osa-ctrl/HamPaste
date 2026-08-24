@@ -4,7 +4,7 @@ import Foundation
 /// Puts a clipboard item's content back on the system pasteboard and
 /// simulates ⌘V in whichever app was active before the history panel
 /// appeared. Requires Accessibility permission (CGEvent posting) — this only
-/// works because FastPaste ships outside the Mac App Store, unsandboxed.
+/// works because HamPaste ships outside the Mac App Store, unsandboxed.
 struct PasteEngine {
     func paste(_ item: ClipboardItem, restoringFocusTo app: NSRunningApplication?) {
         writeToPasteboard(item)

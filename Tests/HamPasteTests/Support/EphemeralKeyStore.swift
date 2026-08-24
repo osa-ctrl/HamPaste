@@ -1,5 +1,5 @@
 import CryptoKit
-@testable import FastPaste
+@testable import HamPaste
 
 /// In-memory key store for tests — avoids touching the real login Keychain.
 struct EphemeralKeyStore: KeyStore {

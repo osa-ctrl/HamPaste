@@ -8,6 +8,7 @@ final class ClipboardMonitor {
     private let pasteboard: NSPasteboard
     private let pollInterval: TimeInterval
     private let privacyFilter: () -> PrivacyFilter
+    private let excludedTypes: () -> Set<ClipboardItemType>
     private let onCapture: (ClipboardItem) -> Void
     private var lastChangeCount: Int
     private var timer: Timer?
@@ -16,11 +17,13 @@ final class ClipboardMonitor {
         pasteboard: NSPasteboard = .general,
         pollInterval: TimeInterval = 0.4,
         privacyFilter: @escaping () -> PrivacyFilter,
+        excludedTypes: @escaping () -> Set<ClipboardItemType> = { [] },
         onCapture: @escaping (ClipboardItem) -> Void
     ) {
         self.pasteboard = pasteboard
         self.pollInterval = pollInterval
         self.privacyFilter = privacyFilter
+        self.excludedTypes = excludedTypes
         self.onCapture = onCapture
         self.lastChangeCount = pasteboard.changeCount
     }
@@ -48,6 +51,7 @@ final class ClipboardMonitor {
         guard let item = Self.makeItem(from: pasteboard, sourceAppBundleID: sourceAppBundleID) else {
             return
         }
+        guard !excludedTypes().contains(item.type) else { return }
         onCapture(item)
     }
 

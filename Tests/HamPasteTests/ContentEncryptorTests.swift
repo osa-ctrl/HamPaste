@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import FastPaste
+@testable import HamPaste
 
 final class ContentEncryptorTests: XCTestCase {
     func test_encryptThenDecrypt_returnsOriginalPlaintext() throws {

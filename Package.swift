@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "FastPaste",
+    name: "HamPaste",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "FastPaste", targets: ["FastPaste"])
+        .executable(name: "HamPaste", targets: ["HamPaste"])
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "6.29.0"),
@@ -13,20 +13,20 @@ let package = Package(
     ],
     targets: [
         .executableTarget(
-            name: "FastPaste",
+            name: "HamPaste",
             dependencies: [
                 .product(name: "GRDB", package: "GRDB.swift"),
                 "KeyboardShortcuts",
             ],
-            path: "Sources/FastPaste"
+            path: "Sources/HamPaste"
         ),
         .testTarget(
-            name: "FastPasteTests",
+            name: "HamPasteTests",
             dependencies: [
-                "FastPaste",
+                "HamPaste",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
-            path: "Tests/FastPasteTests"
+            path: "Tests/HamPasteTests"
         ),
     ]
 )

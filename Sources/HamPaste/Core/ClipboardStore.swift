@@ -19,7 +19,7 @@ final class ClipboardStore {
     static func openDefault(historyLimit: Int = 50) throws -> ClipboardStore {
         let dir = try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-        ).appendingPathComponent("FastPaste", isDirectory: true)
+        ).appendingPathComponent("HamPaste", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let dbQueue = try DatabaseQueue(path: dir.appendingPathComponent("history.sqlite").path)
         return try ClipboardStore(dbQueue: dbQueue, encryptor: try ContentEncryptor(), historyLimit: historyLimit)

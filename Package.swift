@@ -18,7 +18,8 @@ let package = Package(
                 .product(name: "GRDB", package: "GRDB.swift"),
                 "KeyboardShortcuts",
             ],
-            path: "Sources/HamPaste"
+            path: "Sources/HamPaste",
+            resources: [.copy("Mascot")]
         ),
         .testTarget(
             name: "HamPasteTests",

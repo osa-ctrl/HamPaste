@@ -3,10 +3,10 @@ import SwiftUI
 struct AboutSettingsTab: View {
     var body: some View {
         VStack(spacing: 12) {
-            // TODO: swap for the hamster mascot once the asset is supplied.
-            Image(systemName: "hare.fill")
-                .font(.system(size: 48))
-                .foregroundStyle(.secondary)
+            Mascot.sitting.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 96, height: 96)
 
             Text("HamPaste")
                 .font(.title2.bold())

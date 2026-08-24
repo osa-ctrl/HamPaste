@@ -52,8 +52,10 @@ struct OnboardingView: View {
 
     private var welcomePage: some View {
         VStack(spacing: 12) {
-            // TODO: swap for the hamster mascot once the asset is supplied.
-            Image(systemName: "hare.fill").font(.system(size: 56))
+            Mascot.celebrating.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 140, height: 140)
             Text("Welcome to HamPaste").font(.title.bold())
             Text("Your clipboard history, one hotkey away.")
                 .foregroundStyle(.secondary)
@@ -91,9 +93,10 @@ struct OnboardingView: View {
 
     private var donePage: some View {
         VStack(spacing: 12) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(.green)
+            Mascot.thumbsUp.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 140, height: 140)
             Text("You're all set").font(.title.bold())
             Text("Copy something to start building your history.")
                 .foregroundStyle(.secondary)

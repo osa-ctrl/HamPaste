@@ -5,9 +5,13 @@ struct HamPasteApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        // Placeholder SF Symbol until the hamster mascot menu bar icon is supplied.
-        MenuBarExtra("HamPaste", systemImage: "doc.on.clipboard") {
+        MenuBarExtra {
             MenuBarMenu(appDelegate: appDelegate)
+        } label: {
+            Mascot.sitting.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 18, height: 18)
         }
         .menuBarExtraStyle(.menu)
 

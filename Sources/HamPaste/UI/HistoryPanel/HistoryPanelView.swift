@@ -60,10 +60,10 @@ struct HistoryPanelView: View {
 
     private var emptyState: some View {
         VStack(spacing: 6) {
-            // TODO: swap for the hamster mascot once the asset is supplied.
-            Image(systemName: "tray")
-                .font(.system(size: 28))
-                .foregroundStyle(.secondary)
+            Mascot.sitting.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 64, height: 64)
             Text("Скопируй что-нибудь, чтобы начать")
                 .foregroundStyle(.secondary)
         }

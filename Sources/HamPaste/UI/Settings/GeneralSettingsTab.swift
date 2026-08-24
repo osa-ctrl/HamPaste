@@ -6,27 +6,35 @@ struct GeneralSettingsTab: View {
 
     var body: some View {
         Form {
-            Toggle("Launch at login", isOn: $settings.launchAtLogin)
-            Toggle("Play sound on copy", isOn: $settings.playSoundOnCopy)
+            Section {
+                Toggle("Launch HamPaste at login", isOn: $settings.launchAtLogin)
+                Toggle("Play a sound when something is copied", isOn: $settings.playSoundOnCopy)
+            }
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("History limit")
-                    Spacer()
-                    Text("\(settings.historyLimit) items")
-                        .foregroundStyle(.secondary)
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("History limit")
+                        Spacer()
+                        Text("\(settings.historyLimit) items")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { Double(settings.historyLimit) },
+                            set: { settings.historyLimit = Int($0) }
+                        ),
+                        in: 20 ... 200,
+                        step: 5
+                    )
                 }
-                Slider(
-                    value: Binding(
-                        get: { Double(settings.historyLimit) },
-                        set: { settings.historyLimit = Int($0) }
-                    ),
-                    in: 20 ... 200,
-                    step: 5
-                )
+                .padding(.vertical, 4)
+            } footer: {
+                Text("Pinned items don't count toward this limit — they stick around no matter how much you copy.")
             }
         }
-        .padding(20)
+        .formStyle(.grouped)
         .onChange(of: settings.historyLimit) { _, newValue in
             store?.historyLimit = newValue
         }

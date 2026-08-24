@@ -7,33 +7,60 @@ struct PrivacySettingsTab: View {
 
     var body: some View {
         Form {
-            Section("Blacklisted apps") {
+            Section {
                 if settings.blacklistedBundleIDs.isEmpty {
-                    Text("No apps excluded.").foregroundStyle(.secondary)
+                    Text("No apps excluded — HamPaste records copies from everywhere.")
+                        .foregroundStyle(.secondary)
                 } else {
                     ForEach(settings.blacklistedBundleIDs, id: \.self) { bundleID in
-                        HStack {
+                        HStack(spacing: 8) {
+                            appIcon(for: bundleID)
                             Text(displayName(for: bundleID))
                             Spacer()
                             Button {
                                 settings.blacklistedBundleIDs.removeAll { $0 == bundleID }
                             } label: {
-                                Image(systemName: "minus.circle")
+                                Image(systemName: "minus.circle.fill")
+                                    .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
-                Button("Add App…") { addApp() }
+                Button {
+                    addApp()
+                } label: {
+                    Label("Add App…", systemImage: "plus")
+                }
+            } header: {
+                Text("Blacklisted apps")
+            } footer: {
+                Text("Copies made while one of these apps is frontmost are never recorded.")
             }
 
-            Section("Ignored content types") {
+            Section {
                 ForEach(ClipboardItemType.allCases, id: \.self) { type in
                     Toggle(type.displayName, isOn: excludedBinding(for: type))
                 }
+            } header: {
+                Text("Ignored content types")
+            } footer: {
+                Text("Turn off a type to stop HamPaste from saving it, even from apps you haven't blacklisted.")
             }
         }
-        .padding(20)
+        .formStyle(.grouped)
+    }
+
+    private func appIcon(for bundleID: String) -> some View {
+        let icon: NSImage
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            icon = NSWorkspace.shared.icon(forFile: url.path)
+        } else {
+            icon = NSWorkspace.shared.icon(for: .application)
+        }
+        return Image(nsImage: icon)
+            .resizable()
+            .frame(width: 18, height: 18)
     }
 
     private func excludedBinding(for type: ClipboardItemType) -> Binding<Bool> {

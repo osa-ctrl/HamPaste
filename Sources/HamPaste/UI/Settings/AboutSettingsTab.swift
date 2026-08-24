@@ -27,8 +27,8 @@ struct AboutSettingsTab: View {
                 .font(.callout)
                 .foregroundStyle(HamPastePalette.leather)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(40)
+        .frame(maxWidth: .infinity)
         .background(HamPastePalette.cream)
     }
 }

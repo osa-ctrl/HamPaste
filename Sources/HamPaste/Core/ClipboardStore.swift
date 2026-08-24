@@ -7,11 +7,25 @@ import GRDB
 final class ClipboardStore {
     private let dbQueue: DatabaseQueue
     private let encryptor: ContentEncryptor
+    private let blobStore: BlobStore
     var historyLimit: Int
 
-    init(dbQueue: DatabaseQueue, encryptor: ContentEncryptor, historyLimit: Int = 50) throws {
+    /// Types large enough — and binary enough — to belong in their own file
+    /// on disk rather than inlined into a SQLite row. Text-ish types stay
+    /// inline: they're small, and keeping them there means a `previewText`
+    /// search doesn't need to touch the filesystem at all.
+    private static let blobStoredTypes: Set<ClipboardItemType> = [.image, .file]
+
+    /// Prefixes the encrypted-then-stored reference so a blob-backed row's
+    /// `content` column is unambiguous at a glance — and so a bug that
+    /// accidentally treats a reference as real content fails loudly (garbage
+    /// text/an unparsable image) instead of silently.
+    private static let blobReferencePrefix = "hampaste-blob:"
+
+    init(dbQueue: DatabaseQueue, encryptor: ContentEncryptor, blobStore: BlobStore = BlobStore(), historyLimit: Int = 50) throws {
         self.dbQueue = dbQueue
         self.encryptor = encryptor
+        self.blobStore = blobStore
         self.historyLimit = historyLimit
         try Self.migrator.migrate(dbQueue)
     }
@@ -61,27 +75,45 @@ final class ClipboardStore {
     /// instead of creating a duplicate row.
     @discardableResult
     func record(_ item: ClipboardItem) throws -> ClipboardItem {
-        let storedContent = try encryptor.encrypt(item.content)
+        var purgedHashes: [String] = []
+        var didInsert = false
+        defer { purgedHashes.forEach(blobStore.delete) }
 
-        return try dbQueue.write { db in
+        let result: ClipboardItem = try dbQueue.write { db in
             if var existing = try ClipboardItem
                 .filter(Column("contentHash") == item.contentHash)
                 .fetchOne(db)
             {
                 existing.lastUsedAt = Date()
                 try existing.update(db)
-                try self.enforceRetentionLimit(db)
+                purgedHashes = try self.enforceRetentionLimit(db)
                 var result = existing
                 result.content = item.content
                 return result
             }
 
             var toInsert = item
-            toInsert.content = storedContent
+            toInsert.content = Self.blobStoredTypes.contains(item.type)
+                ? try Self.blobReference(for: item.contentHash, encryptor: self.encryptor)
+                : try self.encryptor.encrypt(item.content)
             try toInsert.insert(db)
-            try self.enforceRetentionLimit(db)
+            didInsert = true
+            purgedHashes = try self.enforceRetentionLimit(db)
             return item
         }
+
+        // Same hash means the file on disk, if any, already holds this exact
+        // content — the dedup-bump path above never needs a rewrite, only a
+        // genuinely new row does.
+        if didInsert, Self.blobStoredTypes.contains(item.type) {
+            try blobStore.write(try encryptor.encrypt(item.content), hash: item.contentHash)
+        }
+
+        return result
+    }
+
+    private static func blobReference(for hash: String, encryptor: ContentEncryptor) throws -> Data {
+        try encryptor.encrypt(Data("\(blobReferencePrefix)\(hash)".utf8))
     }
 
     /// - Parameter boardID: `nil` (the default "Clipboard" tab) returns every
@@ -99,15 +131,36 @@ final class ClipboardStore {
             }
             return try request.fetchAll(db).map { row in
                 var decoded = row
-                decoded.content = try encryptor.decrypt(row.content)
+                decoded.content = try self.resolveContent(forRowContent: row.content)
                 return decoded
             }
         }
     }
 
+    /// Decrypts a row's stored `content`, then follows a blob reference to
+    /// the real bytes on disk if that's what it turns out to be. Text-ish
+    /// types decrypt straight to their real content and stop there — this
+    /// only touches the filesystem for the types that actually live there.
+    private func resolveContent(forRowContent stored: Data) throws -> Data {
+        let decrypted = try encryptor.decrypt(stored)
+        guard
+            let asString = String(data: decrypted, encoding: .utf8),
+            asString.hasPrefix(Self.blobReferencePrefix)
+        else {
+            return decrypted
+        }
+        let hash = String(asString.dropFirst(Self.blobReferencePrefix.count))
+        return try encryptor.decrypt(try blobStore.read(hash: hash))
+    }
+
     func delete(id: UUID) throws {
-        _ = try dbQueue.write { db in
-            try ClipboardItem.deleteOne(db, key: id)
+        let deletedHash: String? = try dbQueue.write { db in
+            guard let item = try ClipboardItem.fetchOne(db, key: id) else { return nil }
+            try item.delete(db)
+            return Self.blobStoredTypes.contains(item.type) ? item.contentHash : nil
+        }
+        if let deletedHash {
+            blobStore.delete(hash: deletedHash)
         }
     }
 
@@ -163,20 +216,24 @@ final class ClipboardStore {
     /// Deletes the oldest unpinned, unboarded items once that count exceeds
     /// `historyLimit`. Pinned items and items filed into a board never count
     /// against the limit.
-    private func enforceRetentionLimit(_ db: Database) throws {
+    ///
+    /// - Returns: the `contentHash` of every purged blob-stored item, so the
+    ///   caller can delete those files on disk once this write transaction
+    ///   has actually committed.
+    private func enforceRetentionLimit(_ db: Database) throws -> [String] {
         let purgeable = Column("isPinned") == false && Column("boardID") == nil
         let unpinnedCount = try ClipboardItem.filter(purgeable).fetchCount(db)
-        guard unpinnedCount > historyLimit else { return }
+        guard unpinnedCount > historyLimit else { return [] }
 
         let overflow = unpinnedCount - historyLimit
-        let staleIDs = try ClipboardItem
+        let stale = try ClipboardItem
             .filter(purgeable)
             .order(Column("lastUsedAt").asc)
             .limit(overflow)
             .fetchAll(db)
-            .map(\.id)
-        for id in staleIDs {
-            try ClipboardItem.deleteOne(db, key: id)
+        for item in stale {
+            try ClipboardItem.deleteOne(db, key: item.id)
         }
+        return stale.filter { Self.blobStoredTypes.contains($0.type) }.map(\.contentHash)
     }
 }

@@ -28,7 +28,7 @@ final class HistoryPanelController {
 
     func toggle() {
         if let panel, panel.isVisible {
-            hide()
+            dismiss()
         } else {
             show()
         }
@@ -41,11 +41,32 @@ final class HistoryPanelController {
         self.panel = panel
 
         positionAtBottomCenter(panel)
+
+        // A non-activating panel CAN become key without its owning app being
+        // the active one in theory, but in practice that's unstable: the
+        // panel would grab key status for an instant and immediately resign
+        // it again (confirmed via Console — repeated order/resign cycles
+        // every poll), which made the panel look like it never opened at
+        // all. Briefly activating here — same pattern Spotlight/Raycast/
+        // Alfred use — and restoring focus afterward (see `dismiss()` and
+        // `PasteEngine`) fixes that without permanently stealing focus.
+        NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
     }
 
+    /// Hides the panel without touching focus — used when something else
+    /// (another app the user clicked into) already took over, which is
+    /// exactly when `didResignKeyNotification` fires.
     func hide() {
         panel?.orderOut(nil)
+    }
+
+    /// Hides the panel *and* restores focus to whatever was active before it
+    /// opened — used when the user backs out without picking anything
+    /// (Escape, clicking the same toggle hotkey again).
+    private func dismiss() {
+        hide()
+        previouslyActiveApp?.activate()
     }
 
     /// Pastes directly without ever showing the panel — used by the ⌘1-9
@@ -72,7 +93,7 @@ final class HistoryPanelController {
         let rootView = HistoryPanelView(
             store: store,
             onSelect: { [weak self] item in self?.select(item) },
-            onDismiss: { [weak self] in self?.hide() }
+            onDismiss: { [weak self] in self?.dismiss() }
         )
         panel.contentView = NSHostingView(rootView: rootView)
 

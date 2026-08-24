@@ -34,14 +34,22 @@ Core/PasteEngine                       — sets pasteboard + simulates ⌘V via 
                                           restores focus to the previously active app
 Core/HotKeyManager                     — wraps KeyboardShortcuts for ⌘⇧V and ⌘1-9
 UI/HistoryPanel                        — borderless NSPanel + SwiftUI content (glass
-                                          material), bottom-center, non-activating
-UI/Settings                            — General / Shortcuts / Privacy / About tabs,
+                                          material), bottom-center, briefly activates
+                                          the app while shown (see below)
+UI/Settings                            — NavigationSplitView sidebar (General / Shortcuts /
+                                          Privacy / About), each pane a Form(.grouped),
                                           bound to Core/AppSettings (UserDefaults-backed)
 UI/Onboarding                          — 4-page first-launch flow in a plain NSWindow
-                                          (welcome, Accessibility permission, hotkey, done)
+                                          (welcome, Accessibility permission, hotkey, done),
+                                          HamPastePalette gradient background + mascot
 Core/AppSettings                       — @Observable UserDefaults-backed settings, single
                                           source of truth read by Monitor/Store/HotKeyManager
 Core/LoginItemManager                  — SMAppService wrapper for "launch at login"
+Core/Mascot                            — loads bundled hamster PNGs; see mascot bullet below
+Core/HamPastePalette                   — brand colors, k-means-sampled from the mascot art
+                                          (cream/sand/gold/leather/espresso/blush); applied
+                                          via .tint() in Settings, accents in the panel,
+                                          background gradient in onboarding
 ```
 
 ## Design decisions worth knowing
@@ -95,7 +103,26 @@ Core/LoginItemManager                  — SMAppService wrapper for "launch at l
   first launch from `AppDelegate.applicationDidFinishLaunching`. The
   Accessibility page polls `AXIsProcessTrusted()` every second while visible
   instead of blocking — granting permission is optional at onboarding time,
-  reachable again anytime via the Settings → Shortcuts hint text.
+  reachable again anytime via the Settings → Shortcuts hint text. It calls
+  `AXIsProcessTrustedWithOptions` (with the prompt flag) rather than plain
+  `AXIsProcessTrusted()` when the user taps the button — the plain call only
+  *reads* trust status, it never registers the app in System Settings →
+  Accessibility at all, so the app would never even show up in that list.
+- **History panel briefly activates the app.** `HistoryPanelController`'s
+  panel is a custom `KeyableBorderlessPanel` (overrides `canBecomeKey`/
+  `canBecomeMain` — plain borderless windows return `NO` there by default,
+  which silently breaks keyboard input and text-field focus). Even with that
+  fix, a `.nonactivatingPanel` shown from an app that's never `NSApp.activate()`d
+  turned out to be unstable in practice: the OS kept handing key status back
+  to whatever app actually was frontmost, which instantly tripped the
+  `didResignKeyNotification`-based auto-dismiss — the panel would flash open
+  and vanish, looking like it never opened, and the CGEvent-simulated ⌘V
+  landed with no valid paste target (AppKit's audible `NSBeep()`). Fixed by
+  calling `NSApp.activate()` in `show()` (same pattern Raycast/Alfred/
+  Spotlight use) and restoring focus to whatever was active before on every
+  *explicit* dismiss path (Escape, re-toggle) via a private `dismiss()` — the
+  resignKey-triggered auto-hide path just orders out, since something else
+  already took over focus in that case.
 
 ## Not yet built
 
@@ -110,10 +137,37 @@ note above for why that matters).
 
 `Scripts/build-app.sh` builds a release binary, assembles
 `.build/app/HamPaste.app` (Info.plist with `LSUIElement`, bundled SPM
-resource bundles), and — if you set the right env vars — codesigns and
-notarizes it. Verified locally: produces a valid, launchable unsigned `.app`.
-See the script's header comment for the env vars
+resource bundles + `Resources/AppIcon.icns`), and — if you set the right env
+vars — codesigns and notarizes it. Without `DEVELOPER_ID_APPLICATION` set it
+still ad-hoc signs (`codesign -s -`) rather than leaving the app fully
+unsigned — see the Keychain/`FileKeyStore` design note above for why that
+matters. See the script's header comment for the env vars
 (`DEVELOPER_ID_APPLICATION`, `NOTARY_PROFILE`) and how to obtain them.
+
+## Testing / dev loop (this machine has no Xcode.app)
+
+This dev environment only has Command Line Tools, not full Xcode — so
+`swift test` doesn't work (no XCTest) and there's no Accessibility/screenshot
+access to actually see the running UI. The verification loop that's
+actually been used throughout this project:
+
+1. `swift build` — fast sanity check, catches compile errors.
+2. `./Scripts/build-app.sh` — full release build + `.app` bundle.
+3. Copy it into `/Applications` (overwriting the old one):
+   ```
+   rm -rf "/Applications/HamPaste.app"
+   cp -R ".build/app/HamPaste.app" "/Applications/HamPaste.app"
+   ```
+4. The user launches/quits it themselves and reports back what they see —
+   **don't quit a running instance without asking first** if one might
+   already be open from a previous test; ask, or just deploy the new build
+   and let them relaunch when ready.
+5. For debugging reported UI weirdness, `log show --predicate 'process ==
+   "HamPaste"' --style compact --last Nm` (filter out the constant
+   `coreaudio`/`AQME`/xpc noise) has repeatedly surfaced real root causes
+   directly — e.g. the `canBecomeKeyWindow` warning and the resign-key
+   flicker both showed up there before any code reading found them. Prefer
+   checking logs over guessing when something visual is reported broken.
 
 ## Commands
 

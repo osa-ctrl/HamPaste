@@ -14,9 +14,13 @@ bottom horizontal panel of clipboard history for one-click paste.
   full Xcode.app (the `PreviewsMacros` plugin isn't in bare Command Line
   Tools), which this dev environment doesn't have. Bump the pin once you're
   building with full Xcode installed and want newer Recorder features.
-- Distributed outside the Mac App Store (Developer ID + notarization) — no
-  App Sandbox, so Accessibility API and CGEvent paste-simulation work without
-  entitlement restrictions.
+- Distributed outside the Mac App Store — no App Sandbox, so Accessibility
+  API and CGEvent paste-simulation work without entitlement restrictions.
+  **No paid Apple Developer ID yet** (deliberate — see "Signing & distribution"
+  below): releases are unsigned-by-Apple's-standards `.dmg`s on GitHub, and
+  Gatekeeper flags them "damaged" on first launch. `README.md` has the
+  one-line `xattr` fix to hand to anyone downloading one.
+- Public repo: [github.com/osa-ctrl/HamPaste](https://github.com/osa-ctrl/HamPaste).
 
 ## Architecture
 
@@ -30,12 +34,42 @@ Core/ClipboardStore                    — GRDB-backed history CRUD, pin, retent
 Core/ContentEncryptor                  — AES-GCM encrypts item content at rest;
                                           key lives in a 0600 file under Application
                                           Support, not the Keychain (see below)
-Core/PasteEngine                       — sets pasteboard + simulates ⌘V via CGEvent,
+Core/PasteEngine                       — sets pasteboard + simulates ⌘V via CGEvent once
+                                          the target app actually reports itself frontmost,
                                           restores focus to the previously active app
+Core/ClipboardItemPlainText             — decodes an item's real text (RTF → plain string
+                                          via NSAttributedString, not raw RTF markup) for
+                                          both PasteEngine and drag
+Core/ClipboardItemDrag                  — builds the NSItemProvider a card hands out when
+                                          dragged (per-type: RTF+text, TIFF+PNG, real file
+                                          URL from its bookmark, text/URL)
+Core/AppSourceInfo                      — resolves + caches a clipboard item's source app
+                                          (icon, name, an accent color sampled from the
+                                          icon itself) for the card header
+Core/ImageThumbnailCache                — ImageIO-downsampled preview per image item,
+                                          cached by id — decoding a full screenshot on every
+                                          card render is exactly the kind of per-frame work
+                                          that made the panel hitch
 Core/HotKeyManager                     — wraps KeyboardShortcuts for ⌘⇧V and ⌘1-9
+Core/HamPasteLog                       — os.Logger channels (`com.hampaste.app`); read with
+                                          `/usr/bin/log show --predicate 'subsystem ==
+                                          "com.hampaste.app"'` — use the absolute path, `log`
+                                          is often shadowed by a shell function/alias
+Core/Board                             — user-created "boards" clipboard items can be filed
+                                          into (tabs in the panel above the search field);
+                                          boarded items are retention-exempt like pins
+Core/HamPasteButtonStyle               — shared pill button style (press scale 0.96 + ease-out)
+Core/HamPasteMetrics                   — shared spacing/radius/tracking constants
 UI/HistoryPanel                        — borderless NSPanel + SwiftUI content (glass
                                           material), bottom-center, briefly activates
-                                          the app while shown (see below)
+                                          the app while shown (see below); slides up/down
+                                          off the bottom screen edge rather than fading,
+                                          and slides out of the way during a card drag
+UI/HistoryPanel/PanelSession           — @Observable open-token the panel's SwiftUI content
+                                          watches to reload on each open; the hosting view is
+                                          built once and kept, not rebuilt per-open (that
+                                          rebuild — right on the frame the open animation
+                                          started — was the panel's stutter)
 UI/Settings                            — NavigationSplitView sidebar (General / Shortcuts /
                                           Privacy / About), each pane a Form(.grouped),
                                           bound to Core/AppSettings (UserDefaults-backed)
@@ -124,25 +158,82 @@ Core/HamPastePalette                   — brand colors, k-means-sampled from th
   resignKey-triggered auto-hide path just orders out, since something else
   already took over focus in that case.
 
+- **Signing & distribution — a stable local certificate, deliberately not a
+  paid one (yet).** `Scripts/build-app.sh` auto-detects a self-signed,
+  non-Apple-issued "HamPaste Local Dev" identity in the login keychain and
+  signs with it whenever `DEVELOPER_ID_APPLICATION` isn't set (falling back to
+  ad-hoc only if that identity is missing too, e.g. a fresh machine or CI).
+  This exists purely so `codesign`'s Designated Requirement keys off a stable
+  certificate fingerprint instead of the binary's content hash — ad-hoc
+  signing changes on every single rebuild, which reset the Accessibility TCC
+  grant constantly during dev (the exact same root cause the Keychain note
+  above describes for the AES key). **This does not help distribution** —
+  Gatekeeper doesn't trust it on anyone else's Mac, same as ad-hoc. The
+  recreate-the-cert recipe is in the script's own header comment. Revisit
+  (swap in a real Developer ID + notarization) if this ever needs to reach
+  people who aren't comfortable running one Terminal command; the decision to
+  skip the $99/year Apple Developer Program for now was explicit, not an
+  oversight.
+- **Paste timing: wait for real frontmost, not a fixed delay.** `PasteEngine`
+  used to `asyncAfter(0.05)` before synthesizing ⌘V, which lost the race
+  whenever the target app's activation was slower than that — the keystroke
+  landed while HamPaste was still frontmost and went nowhere, reading as "the
+  paste half-worked" (content genuinely was on the clipboard; manual ⌘V
+  worked; the synthesized one silently didn't). Now it polls
+  `NSWorkspace.shared.frontmostApplication` until the target actually reports
+  itself frontmost (0.5s timeout) before posting the keystroke. Also: a
+  missing Accessibility grant makes `CGEvent.post` fail *completely
+  silently* — no error, nothing — which is indistinguishable from a broken
+  app; `PasteEngine` now shows an explanatory `NSAlert` (once per launch)
+  instead of failing quietly.
+- **Rich text's plain-text flavor is decoded, not raw RTF bytes.** Storing
+  RTF content and then doing `String(data:encoding:.utf8)` on it for the
+  pasteboard's `.string` type produces the literal `{\rtf1\ansi…}` markup —
+  it decoded as *a* string, just the wrong one. Both `PasteEngine` and the
+  drag provider go through `ClipboardItem.plainTextRepresentation`
+  (`NSAttributedString(rtf:documentAttributes:)`) instead.
+- **Drag-and-drop mirrors what a paste would produce.** Each item type's
+  `NSItemProvider` (built in `ClipboardItemDrag`) registers the same
+  representations `PasteEngine.writeToPasteboard` would have put on the
+  pasteboard, so dragging a card and pasting it land identical content.
+  While a drag is in flight the panel slides off-screen (not ordered out —
+  tearing down the drag source's window cancels the session) and comes back
+  by polling `NSEvent.pressedMouseButtons`, since neither a local nor global
+  `NSEvent` monitor reliably sees the mouse-up inside AppKit's own
+  drag-tracking loop. `didResignKeyNotification`'s auto-hide is suppressed
+  for the same window during a drag, since a drop hands focus to the
+  receiving app and would otherwise fire the auto-hide mid-drag.
+- **Card header identifies the source app**, via `AppSourceInfo`: icon, name,
+  and an accent color sampled from the icon's own pixels (16×16 downsample,
+  averaging only non-transparent, non-neutral pixels so an icon's white/gray
+  chrome doesn't wash the sampled hue toward gray). No hardcoded per-app color
+  table. Image items render a real `ImageThumbnailCache` preview instead of
+  the placeholder word "Image".
+
 ## Not yet built
 
 Image/file blob storage on disk (currently images/files round-trip through
 memory only — not yet written to a dedicated blob directory as the original
-design sketched), actual Developer ID signing/notarization (the script in
-`Scripts/build-app.sh` does it, but needs your Apple Developer certificate +
-credentials to run for real — until then it ad-hoc signs, see the Keychain
-note above for why that matters).
+design sketched). Actual paid Apple Developer ID + notarization — currently
+an explicit decision to skip it, not a blocker; see "Signing & distribution"
+above.
 
 ## Packaging
 
-`Scripts/build-app.sh` builds a release binary, assembles
+`Scripts/build-app.sh` builds a release binary and assembles
 `.build/app/HamPaste.app` (Info.plist with `LSUIElement`, bundled SPM
-resource bundles + `Resources/AppIcon.icns`), and — if you set the right env
-vars — codesigns and notarizes it. Without `DEVELOPER_ID_APPLICATION` set it
-still ad-hoc signs (`codesign -s -`) rather than leaving the app fully
-unsigned — see the Keychain/`FileKeyStore` design note above for why that
-matters. See the script's header comment for the env vars
-(`DEVELOPER_ID_APPLICATION`, `NOTARY_PROFILE`) and how to obtain them.
+resource bundles + `Resources/AppIcon.icns`), then codesigns it — see the
+"Signing & distribution" design note above for which identity it picks and
+why. Set `DEVELOPER_ID_APPLICATION` (and `NOTARY_PROFILE`) once there's a
+real Apple Developer ID to codesign/notarize for real; see the script's
+header comment for those env vars.
+
+`Scripts/make-dmg.sh` packages the built `.app` into a drag-to-Applications
+`.dmg` at `.build/app/HamPaste-<version>.dmg` (version from `HAMPASTE_VERSION`,
+default `0.1.0`). Releases are published to GitHub via
+`gh release create v<version> .build/app/HamPaste-<version>.dmg ...` —
+`README.md` has the install instructions (including the Gatekeeper `xattr`
+unblock) that belong in the release notes.
 
 ## Testing / dev loop (this machine has no Xcode.app)
 
@@ -162,12 +253,28 @@ actually been used throughout this project:
    **don't quit a running instance without asking first** if one might
    already be open from a previous test; ask, or just deploy the new build
    and let them relaunch when ready.
-5. For debugging reported UI weirdness, `log show --predicate 'process ==
-   "HamPaste"' --style compact --last Nm` (filter out the constant
-   `coreaudio`/`AQME`/xpc noise) has repeatedly surfaced real root causes
-   directly — e.g. the `canBecomeKeyWindow` warning and the resign-key
-   flicker both showed up there before any code reading found them. Prefer
-   checking logs over guessing when something visual is reported broken.
+5. For debugging reported weirdness, prefer logs over guessing — this has
+   repeatedly surfaced real root causes directly (the `canBecomeKeyWindow`
+   warning and the resign-key flicker both showed up in Console before any
+   code reading found them; so did the `axTrusted=false` line that diagnosed
+   a "paste silently does nothing" report down to a stale Accessibility
+   grant). Two log sources:
+   - `HamPasteLog`'s own `com.hampaste.app` subsystem for app-level
+     tracing (hotkey firing, pasteboard writes, paste timing/frontmost state).
+     Use the **absolute path** `/usr/bin/log` — plain `log` is commonly
+     shadowed by a shell function/alias and silently no-ops or misparses args.
+     `/usr/bin/log show --predicate 'subsystem == "com.hampaste.app"' --style
+     compact --last Nm`, or `log stream` for a live tail during a manual test.
+   - `/usr/bin/log show --predicate 'process == "HamPaste"' --style compact
+     --last Nm` (filter out the constant `coreaudio`/`AQME`/xpc noise) for
+     system-level behavior the app doesn't log itself (window server, TCC).
+6. Every rebuild changes the app's on-disk bytes, and TCC re-checks each
+   binary against what it originally granted permission to — **unless** it's
+   signed with the stable local identity described in the "Signing &
+   distribution" design note, a plain ad-hoc-signed rebuild looks like a new
+   app and silently loses the Accessibility grant. If a paste report doesn't
+   make sense, check `codesign -dvvv` output for which identity actually
+   signed the deployed build before chasing anything else.
 
 ## Commands
 
@@ -176,4 +283,5 @@ swift build
 swift test          # needs full Xcode installed (XCTest isn't in bare CLT)
 swift run HamPaste
 ./Scripts/build-app.sh
+./Scripts/make-dmg.sh      # after build-app.sh — packages .build/app/HamPaste.app into a .dmg
 ```

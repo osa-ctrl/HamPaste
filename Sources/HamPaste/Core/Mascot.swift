@@ -8,6 +8,10 @@ enum Mascot {
     case celebrating
     case thumbsUp
     case running
+    /// Tightly cropped to the hamster's silhouette (little to no padding) —
+    /// the full-illustration poses have enough margin around the character
+    /// that shrinking them to an 18pt menu bar icon leaves nothing legible.
+    case menuBarIcon
 
     private var fileName: String {
         switch self {
@@ -15,6 +19,7 @@ enum Mascot {
         case .celebrating: "hamster-celebrating"
         case .thumbsUp: "hamster-thumbsup"
         case .running: "hamster-running"
+        case .menuBarIcon: "hamster-menubar"
         }
     }
 

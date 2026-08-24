@@ -1,6 +1,18 @@
 import AppKit
 import SwiftUI
 
+/// Borderless panels return NO from `canBecomeKeyWindow` by default, which
+/// both breaks keyboard input (the search field can never focus) and makes
+/// AppKit order the panel *beneath* the active app's windows when shown from
+/// a non-activated (accessory) app — confirmed via Console: "-[NSWindow
+/// makeKeyWindow] called on <NSPanel> which returned NO from
+/// -[NSWindow canBecomeKeyWindow]". Overriding it is what lets a
+/// non-activating panel behave like Spotlight/Raycast's launcher.
+private final class KeyableBorderlessPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
 /// Owns the borderless, non-activating history panel: shows it bottom-center
 /// on the active screen without stealing focus from whatever app the user
 /// was just in, and routes paste selections back through `PasteEngine`.
@@ -43,7 +55,7 @@ final class HistoryPanelController {
     }
 
     private func makePanel() -> NSPanel {
-        let panel = NSPanel(
+        let panel = KeyableBorderlessPanel(
             contentRect: NSRect(x: 0, y: 0, width: 720, height: 140),
             styleMask: [.nonactivatingPanel, .borderless],
             backing: .buffered,
@@ -63,6 +75,18 @@ final class HistoryPanelController {
             onDismiss: { [weak self] in self?.hide() }
         )
         panel.contentView = NSHostingView(rootView: rootView)
+
+        // Dismiss when the user clicks outside the panel (another app's
+        // window, or the desktop) — that's exactly when this panel resigns
+        // key, now that it can actually become key at all.
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification,
+            object: panel,
+            queue: .main
+        ) { [weak self] _ in
+            self?.hide()
+        }
+
         return panel
     }
 

@@ -98,7 +98,12 @@ if [ -n "${DEVELOPER_ID_APPLICATION:-}" ]; then
     echo "==> Skipping notarization (set NOTARY_PROFILE to enable)"
   fi
 else
-  echo "==> Skipping codesign (set DEVELOPER_ID_APPLICATION to enable) — app is unsigned, local-run only"
+  # Ad-hoc sign even without a real Developer ID: gives the binary a stable
+  # local identity so the Keychain "Always Allow" choice (for the AES key in
+  # ContentEncryptor) actually sticks between launches of this build, instead
+  # of re-prompting every time because the binary looks totally unsigned.
+  echo "==> No DEVELOPER_ID_APPLICATION set — ad-hoc signing for local testing only"
+  codesign --deep --force -s - "$APP_BUNDLE"
 fi
 
 echo "==> Done: $APP_BUNDLE"

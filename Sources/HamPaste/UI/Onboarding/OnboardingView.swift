@@ -75,7 +75,7 @@ struct OnboardingView: View {
                 Label("Permission granted", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
             } else {
-                Button("Open System Settings…") { openAccessibilitySettings() }
+                Button("Open System Settings…") { requestAccessibilityPermission() }
             }
         }
     }
@@ -103,9 +103,14 @@ struct OnboardingView: View {
         }
     }
 
-    private func openAccessibilitySettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
-        NSWorkspace.shared.open(url)
+    /// `AXIsProcessTrusted()` alone never registers the app in System
+    /// Settings → Accessibility — it only reads current status. Calling
+    /// *WithOptions* with the prompt flag is what actually adds HamPaste to
+    /// that list (unchecked) and shows the native system prompt, which has
+    /// its own "Open System Settings" button.
+    private func requestAccessibilityPermission() {
+        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
     }
 
     private func startPollingAccessibilityIfNeeded() {

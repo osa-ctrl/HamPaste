@@ -3,7 +3,7 @@ import SwiftUI
 /// Loads the hamster mascot artwork bundled under `Mascot/` (declared as an
 /// SPM resource in Package.swift). Falls back to an SF Symbol if a PNG is
 /// somehow missing, so a bad asset never crashes the app.
-enum Mascot {
+enum Mascot: Equatable {
     case sitting
     case celebrating
     case thumbsUp
@@ -35,10 +35,22 @@ enum Mascot {
     }
 
     /// Raw `NSImage` for AppKit-only spots (e.g. the menu bar icon).
+    ///
+    /// For `.menuBarIcon` this explicitly sets `.size` to the standard 18pt
+    /// status-item glyph size. `MenuBarExtra`'s label doesn't reliably honor
+    /// a SwiftUI `.frame()` on a custom `Image(nsImage:)` — the size that
+    /// actually controls the rendered menu bar icon is the underlying
+    /// `NSImage.size`, which otherwise defaults to the PNG's raw pixel
+    /// dimensions (256×256pt here) and blows up the whole menu bar.
     var nsImage: NSImage? {
-        guard let url = Bundle.module.url(forResource: fileName, withExtension: "png", subdirectory: "Mascot") else {
+        guard let url = Bundle.module.url(forResource: fileName, withExtension: "png", subdirectory: "Mascot"),
+              let image = NSImage(contentsOf: url)
+        else {
             return nil
         }
-        return NSImage(contentsOf: url)
+        if self == .menuBarIcon {
+            image.size = NSSize(width: 18, height: 18)
+        }
+        return image
     }
 }

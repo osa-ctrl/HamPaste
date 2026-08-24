@@ -8,10 +8,11 @@ struct HamPasteApp: App {
         MenuBarExtra {
             MenuBarMenu(appDelegate: appDelegate)
         } label: {
-            Mascot.menuBarIcon.image
-                .resizable()
-                .scaledToFit()
-                .frame(width: 18, height: 18)
+            if let icon = Mascot.menuBarIcon.nsImage {
+                Image(nsImage: icon)
+            } else {
+                Image(systemName: "hare.fill")
+            }
         }
         .menuBarExtraStyle(.menu)
 
